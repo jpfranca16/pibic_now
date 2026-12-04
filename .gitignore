@@ -1,0 +1,14 @@
+# arquivos temporários do Python
+__pycache__/
+
+# histórico do R
+.Rhistory
+
+# credenciais locais do Streamlit (na nuvem elas ficam em Settings → Secrets)
+.streamlit/secrets.toml
+
+# arquivos temporários que o geemap cria ao enviar um município ao Earth Engine
+codigo/*.geojson
+
+# imagens e mockups das propostas de visual (ficam só no computador)
+propostas_design/

@@ -6,97 +6,20 @@ import geemap
 import ee
 import os
 import matplotlib.pyplot as plt
-import plotly.graph_objects as go
+import estilo
+import dados
 from statsmodels.tsa.statespace.sarimax import SARIMAX
 
 
-#css para boniteza:
-st.markdown(
-    """
-    <style>
-    /* Papel de parede de fundo */
-    .stApp {
-        background-image: url("");
-        background-attachment: fixed;
-        background-size: cover;
-    }
-
-    /* Fundo da Sidebar em Vidro Fosco */
-    [data-testid="stSidebar"] {
-        background-color: rgba(255, 255, 255, 0.70) !important;
-        backdrop-filter: blur(12px) !important;
-    }
-
-    /* Estilo em cartão para cada aba da navegação */
-    [data-testid="stSidebarNav"] a {
-        background-color: rgba(255, 255, 255, 0.5) !important;
-        border-radius: 10px !important;
-        margin-bottom: 6px !important;
-        padding: 6px 12px !important;
-        transition: all 0.3s ease !important;
-    }
-
-    /* 1. OCULTA OS NOMES ORIGINAIS DAS PÁGINAS */
-    [data-testid="stSidebarNav"] ul li span {
-        display: none !important;
-    }
-
-    /* 2. REESCREVE OS NOMES PERSONALIZADOS VIA CSS */
-    /* Página 1 */
-    [data-testid="stSidebarNav"] ul li:nth-child(1) a::after {
-        content: "Página Inicial" !important;
-        font-size: 18px !important;
-        font-weight: 700 !important;
-        color: #4B5563 !important;
-    }
-
-    /* Página 2 */
-    [data-testid="stSidebarNav"] ul li:nth-child(2) a::after {
-        content: "Séries Temporais & CSV" !important;
-        font-size: 18px !important;
-        font-weight: 700 !important;
-        color: #4B5563 !important;
-    }
-
-    /* Página 3 */
-    [data-testid="stSidebarNav"] ul li:nth-child(3) a::after {
-        content: "Predição Climática" !important;
-        font-size: 18px !important;
-        font-weight: 700 !important;
-        color: #4B5563 !important;
-    }
-
-    /* Destaque para a página selecionada atualmente */
-    [data-testid="stSidebarNav"] a[aria-current="page"] {
-        background-color: rgba(255, 255, 255, 0.85) !important;
-        border-left: 5px solid #0284C7 !important;
-    }
-    </style>
-    """,
-    unsafe_allow_html=True
-)
+# --- APARÊNCIA (ver estilo.py) ---
+estilo.configurar_pagina("predicao")
 
 # Ativa a opção para restaurar o arquivo .shx automaticamente
 os.environ["SHAPE_RESTORE_SHX"] = "YES"
 
-# Inicialização do Earth Engine
+# Inicialização do Earth Engine (ver dados.py)
 # ee.Authenticate() # Descomente se for a primeira execução nesta máquina
-# Substitua a linha do ee.Initialize por esta função:
-def inicializar_earth_engine():
-    try:
-        if "gcp_service_account" in st.secrets:
-            key_dict = dict(st.secrets["gcp_service_account"])
-            credentials = ee.ServiceAccountCredentials(
-                key_dict["client_email"], 
-                key_data=key_dict["private_key"]
-            )
-            ee.Initialize(credentials=credentials, project='infinite-unity-500221-h5')
-        else:
-            ee.Initialize(project='infinite-unity-500221-h5')
-    except Exception as e:
-        st.error(f"Erro ao inicializar o Earth Engine: {e}")
-
-inicializar_earth_engine()
+dados.inicializar_earth_engine()
 
 # --- 2. LEITURA E FILTRAGEM DO SHAPEFILE ---
 
@@ -116,20 +39,27 @@ def carregar_municipios():
 municipios_filtrados = carregar_municipios()
 
 # --- 3. INTERFACE STREAMLIT ---
-st.title("Predição Climática de Longo Prazo da Precipitação Pluviométrica para 24 Meses por meio do Modelo SARIMA")
+estilo.faixa("Predição climática de longo prazo da precipitação para 24 meses com o modelo SARIMA")
+corpo = st.container(key="corpo")
 
 # Seletor interativo que exibe apenas as cidades do projeto
-st.subheader("Selecione um Município: ")
-municipio_selecionado = st.selectbox("", municipios_filtrados["NM_MUN"])
+with corpo:
+    coluna_seletor, coluna_status = st.columns([1, 2], gap="medium", vertical_alignment="bottom")
+    with coluna_seletor:
+        # vindo do botão da janela do mapa, a URL traz ?municipio=<nome> e ele já aparece escolhido
+        opcoes = municipios_filtrados["NM_MUN"].tolist()
+        vindo_do_mapa = st.query_params.get("municipio")
+        municipio_selecionado = st.selectbox("Selecione um município", opcoes,
+                                             index=opcoes.index(vindo_do_mapa) if vindo_do_mapa in opcoes else 0)
+    with coluna_status:
+        situacao = st.empty()
 
 # Filtra o shapefile local do município escolhido e converte para Earth Engine dinamicamente
 municipio_gdf = municipios_filtrados[municipios_filtrados["NM_MUN"] == municipio_selecionado]
 municipio_ee = geemap.geopandas_to_ee(municipio_gdf)
 
-st.markdown("---")
-
 # --- 4. CONFIGURAÇÃO DA SÉRIE TEMPORAL (CHIRPS) ---
-st.write(f"**Buscando dados históricos do CHIRPS para {municipio_selecionado}...**")
+estilo.status(situacao, f"Buscando dados históricos do CHIRPS para {municipio_selecionado}...", carregando=True)
 
 chirps = ee.ImageCollection("UCSB-CHG/CHIRPS/DAILY")
 ano_inicio = 1982
@@ -180,15 +110,11 @@ df['Data'] = pd.to_datetime(df['ano'].astype(str) + '-' + df['mes'].astype(str) 
 df = df.sort_values('Data').set_index('Data')
 df = df.dropna()
 
-st.success("✅ **Sucesso:** Dados históricos extraídos com sucesso!")
-
-st.markdown("---")
+estilo.status(situacao, f"Calculando o modelo SARIMA para {municipio_selecionado}...", carregando=True)
 
 
 # --- 5. MODELO E PREDIÇÃO SARIMA ---
 # --- 5. MODELO, VALIDAÇÃO E PREDIÇÃO SARIMA ---
-st.subheader(f"Avaliação do Modelo SARIMA para {municipio_selecionado}")
-
 # A) Validação Fora da Amostra (Hold-out Test de 24 meses para medir o Viés)
 df_treino = df.iloc[:-24]  # Treina até 2 anos atrás
 df_teste = df.iloc[-24:]   # Testa nos últimos 24 meses reais
@@ -209,12 +135,6 @@ me = erros.mean()
 mae = erros.abs().mean()
 rmse = (erros ** 2).mean() ** 0.5
 
-# Exibe o RESULTADO 2 (Métricas de Viés) na interface do Streamlit em colunas
-col1, col2, col3 = st.columns(3)
-col1.metric("Viés (Erro Médio)", f"{me:.2f} mm", help="Próximo de 0 = sem viés. Valor positivo = subestimando chuva; Negativo = superestimando.")
-col2.metric("Erro Médio Absoluto (MAE)", f"{mae:.2f} mm")
-col3.metric("Raiz do Erro Quadrático (RMSE)", f"{rmse:.2f} mm")
-
 
 # B) Treinamento do Modelo Final com 100% dos dados para a previsão futura
 modelo_final = SARIMAX(
@@ -226,23 +146,6 @@ modelo_final = SARIMAX(
 )
 resultado_sarima = modelo_final.fit(disp=False)
 
-# C) Exibe o RESULTADO 1 (Gráficos de Diagnóstico dos Resíduos) dentro de um painel retrátil
-with st.expander("🔍 Gráficos de Diagnóstico dos Resíduos (Análise de Viés)",expanded=True):
-    fig_diag = resultado_sarima.plot_diagnostics(figsize=(10, 6))
-    plt.tight_layout()
-    st.pyplot(fig_diag)
-
-
-st.info(f"""
-💡 **Informação:** A análise do modelo SARIMA (CHIRPS) para Imaculada (PB) mostra que a ferramenta é bastante precisa e confiável. 
-O principal indicador de equilíbrio é o viés (a tendência de erro), que ficou em **{me:.2f} mm** — um valor praticamente nulo. 
-Na prática, este valor de **{me:.2f} mm** significa apenas que o modelo subestima a chuva acumulada do mês por uma margem pequena de 
-**{me:.2f} mm**, o que garante que ele não tende a estimar nem chuva em excesso, nem seca no longo prazo. 
-A margem média de erro mensal também se manteve baixa, com **{mae:.2f} mm** (MAE) e **{rmse:.2f} mm** (RMSE), resultados bastante positivos 
-considerando a variação do clima local. Por fim, os testes confirmam que o modelo capturou corretamente 
-o ritmo das estações ao longo dos anos, mantendo sua estabilidade mesmo diante de possíveis eventos atípicos.
-""")
-
 
 # D) Previsão dos próximos 24 meses
 passos_previsao = 24
@@ -253,49 +156,62 @@ df_previsto = previsao.summary_frame()
 df_previsto['mean'] = df_previsto['mean'].clip(lower=0)
 df_previsto['mean_ci_lower'] = df_previsto['mean_ci_lower'].clip(lower=0)
 
-st.markdown("---")
+# --- 6. EXIBIÇÃO DOS RESULTADOS ---
+with corpo:
+    with st.container(key="caixa_almanaque"):
+        estilo.titulo_caixa(
+            "Almanaque dos próximos 24 meses",
+            f"Chuva prevista em {municipio_selecionado}, em milímetros por mês. A parte azul de cada quadro acompanha o volume.")
+        estilo.almanaque(df_previsto['mean'])
 
-st.subheader(f"Predição Climática da Pluviosidade de {municipio_selecionado} PB")
+    with st.container(key="caixa_previsao"):
+        estilo.titulo_caixa(f"Predição da pluviosidade de {municipio_selecionado}, PB",
+                            "Chuva mensal em milímetros: últimos 5 anos e os 24 meses previstos.")
+        # Histórico recente (últimos 5 anos)
+        df_recente = df.tail(60)
+        estilo.mostrar(estilo.grafico_previsao(df_recente, df_previsto))
 
-# --- 6. PLOTAGEM DO GRÁFICO (PLOTLY) ---
-fig = go.Figure()
+    # Exibe o RESULTADO 2 (Métricas de Viés) na interface do Streamlit em colunas
+    col1, col2, col3 = st.columns(3, gap="medium")
+    with col1.container(key="caixa_vies"):
+        st.metric("Viés (erro médio)", f"{estilo.numero(me)} mm", help="Próximo de 0 = sem viés. Valor positivo = subestimando chuva; Negativo = superestimando.")
+    with col2.container(key="caixa_mae"):
+        st.metric("Erro médio absoluto (MAE)", f"{estilo.numero(mae)} mm")
+    with col3.container(key="caixa_rmse"):
+        st.metric("Raiz do erro quadrático (RMSE)", f"{estilo.numero(rmse)} mm")
 
-# Histórico recente (últimos 5 anos)
-df_recente = df.tail(60)
-fig.add_trace(go.Scatter(
-    x=df_recente.index, 
-    y=df_recente['precipitacao'], 
-    name='Histórico (CHIRPS)', 
-    mode='lines',
-    line=dict(color='blue')
-))
+    coluna_texto, coluna_diagnostico = st.columns([5, 7], gap="medium")
 
-# Linha de previsão futura do modelo
-fig.add_trace(go.Scatter(
-    x=df_previsto.index, 
-    y=df_previsto['mean'], 
-    name='Predição SARIMA', 
-    mode='lines', 
-    line=dict(dash='dash', color='red')
-))
+    with coluna_texto:
+        with st.container(key="caixa_analise"):
+            estilo.titulo_caixa("O que os números dizem")
+            st.html(f"""<p class="cd-analise">
+A análise do modelo SARIMA (CHIRPS) para Imaculada (PB) mostra que a ferramenta é bastante precisa e confiável.
+O principal indicador de equilíbrio é o viés (a tendência de erro), que ficou em <b>{estilo.numero(me)} mm</b> — um valor praticamente nulo.
+Na prática, este valor de <b>{estilo.numero(me)} mm</b> significa apenas que o modelo subestima a chuva acumulada do mês por uma margem pequena de
+<b>{estilo.numero(me)} mm</b>, o que garante que ele não tende a estimar nem chuva em excesso, nem seca no longo prazo.
+A margem média de erro mensal também se manteve baixa, com <b>{estilo.numero(mae)} mm</b> (MAE) e <b>{estilo.numero(rmse)} mm</b> (RMSE), resultados bastante positivos
+considerando a variação do clima local. Por fim, os testes confirmam que o modelo capturou corretamente
+o ritmo das estações ao longo dos anos, mantendo sua estabilidade mesmo diante de possíveis eventos atípicos.
+</p>""")
 
-# Sombra do Intervalo de Confiança Estatístico (95%)
-fig.add_trace(go.Scatter(
-    x=df_previsto.index.tolist() + df_previsto.index.tolist()[::-1],
-    y=df_previsto['mean_ci_upper'].tolist() + df_previsto['mean_ci_lower'].tolist()[::-1],
-    fill='toself',
-    fillcolor='rgba(255,0,0,0.1)',
-    line=dict(color='rgba(255,0,0,0)'),
-    hoverinfo="skip",
-    showlegend=True,
-    name='Margem de Erro (95%)'
-))
+    # C) Exibe o RESULTADO 1 (Gráficos de Diagnóstico dos Resíduos)
+    with coluna_diagnostico:
+        with st.container(key="caixa_diagnostico"):
+            estilo.titulo_caixa("Diagnóstico dos resíduos", "Análise de viés")
+            fig_diag = resultado_sarima.plot_diagnostics(figsize=(10, 6))
+            plt.tight_layout()
+            with st.container(key="diag_computador"):
+                st.pyplot(fig_diag, width="stretch")
 
-fig.update_layout(
-    title=f'Predição Climática Pluviométrica Mensal com Modelo SARIMA - {municipio_selecionado}', 
-    xaxis_title='Data', 
-    yaxis_title='Precipitação (mm)', 
-    template='plotly_white'
-)
+            # mesma figura reorganizada em uma coluna, para telas de celular
+            grade = fig_diag.add_gridspec(4, 1)
+            for posicao, eixo in enumerate(fig_diag.axes):
+                eixo.set_subplotspec(grade[posicao])
+            fig_diag.set_size_inches(5, 12)
+            fig_diag.tight_layout()
+            with st.container(key="diag_celular"):
+                st.pyplot(fig_diag, width="stretch")
+            plt.close(fig_diag)
 
-st.plotly_chart(fig)
+estilo.status(situacao, f"Dados de {municipio_selecionado} carregados com sucesso.")

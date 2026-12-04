@@ -1,4 +1,11 @@
 [theme]
-# Substitua pelo código hexadecimal da cor que você deseja (Ex: Azul)
-primaryColor = "#1C83E1"  
-initialSidebarState = "expanded"
+base = "light"
+primaryColor = "#1f5fbf"
+backgroundColor = "#fffdf6"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#17130f"
+
+[client]
+# o menu lateral padrão foi substituído pelo menu desenhado em estilo.py
+showSidebarNavigation = false
+toolbarMode = "minimal"
