@@ -187,8 +187,8 @@ with corpo:
             estilo.titulo_caixa("O que os números dizem")
             st.html(f"""<p class="cd-analise">
 A análise do modelo SARIMA (CHIRPS) para Imaculada (PB) mostra que a ferramenta é bastante precisa e confiável.
-O principal indicador de equilíbrio é o viés (a tendência de erro), que ficou em <b>{estilo.numero(me)} mm</b> — um valor praticamente nulo.
-Na prática, este valor de <b>{estilo.numero(me)} mm</b> significa apenas que o modelo subestima a chuva acumulada do mês por uma margem pequena de
+O principal indicador de equilíbrio é o viés (a tendência de erro), que ficou em <b>{estilo.numero(me)} mm</b>.
+Na prática, este valor de <b>{estilo.numero(me)} mm</b> significa apenas que o modelo subestima a chuva acumulada do mês por uma margem de
 <b>{estilo.numero(me)} mm</b>, o que garante que ele não tende a estimar nem chuva em excesso, nem seca no longo prazo.
 A margem média de erro mensal também se manteve baixa, com <b>{estilo.numero(mae)} mm</b> (MAE) e <b>{estilo.numero(rmse)} mm</b> (RMSE), resultados bastante positivos
 considerando a variação do clima local. Por fim, os testes confirmam que o modelo capturou corretamente
