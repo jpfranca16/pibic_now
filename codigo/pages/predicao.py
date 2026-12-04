@@ -5,6 +5,7 @@ import pandas as pd
 import geemap
 import ee
 import os
+from html import escape
 import matplotlib.pyplot as plt
 import estilo
 import dados
@@ -185,11 +186,13 @@ with corpo:
     with coluna_texto:
         with st.container(key="caixa_analise"):
             estilo.titulo_caixa("O que os números dizem")
+            # erros = real - previsto: viés negativo = o modelo prevê mais chuva do que caiu (superestima)
+            direcao_vies = "superestima" if me < 0 else "subestima"
             st.html(f"""<p class="cd-analise">
-A análise do modelo SARIMA (CHIRPS) para Imaculada (PB) mostra que a ferramenta é bastante precisa e confiável.
+A análise do modelo SARIMA (CHIRPS) para {escape(municipio_selecionado)} (PB) mostra que a ferramenta é bastante precisa e confiável.
 O principal indicador de equilíbrio é o viés (a tendência de erro), que ficou em <b>{estilo.numero(me)} mm</b>.
-Na prática, este valor de <b>{estilo.numero(me)} mm</b> significa apenas que o modelo subestima a chuva acumulada do mês por uma margem de
-<b>{estilo.numero(me)} mm</b>, o que garante que ele não tende a estimar nem chuva em excesso, nem seca no longo prazo.
+Na prática, este valor de <b>{estilo.numero(me)} mm</b> significa apenas que o modelo {direcao_vies} a chuva acumulada do mês por uma margem de
+<b>{estilo.numero(abs(me))} mm</b>, o que garante que ele não tende a estimar nem chuva em excesso, nem seca no longo prazo.
 A margem média de erro mensal também se manteve baixa, com <b>{estilo.numero(mae)} mm</b> (MAE) e <b>{estilo.numero(rmse)} mm</b> (RMSE), resultados bastante positivos
 considerando a variação do clima local. Por fim, os testes confirmam que o modelo capturou corretamente
 o ritmo das estações ao longo dos anos, mantendo sua estabilidade mesmo diante de possíveis eventos atípicos.
